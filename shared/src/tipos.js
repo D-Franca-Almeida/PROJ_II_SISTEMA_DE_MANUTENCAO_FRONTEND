@@ -4,7 +4,7 @@
  *
  * @typedef {Object} Equipamento
  * @property {number} id
- * @property {string} codigo      Ex.: "QFJ0214"
+ * @property {string} codigo      Ex.: "QFJ0214" (na API real é o patrimônio, "PAT-LUZ-0001")
  * @property {string} descricao   Ex.: "MOTORES ELÉTRICOS"
  *
  * @typedef {Object} Avaria
@@ -58,10 +58,14 @@
  * no web é um File.
  * @typedef {{ uri: string, name: string, type: string } | Blob} ArquivoFoto
  *
+ * @typedef {Object} Estacao  GET /estacoes
+ * @property {number} id
+ * @property {string} nome    Ex.: "Luz"
+ * @property {string} linha   Ex.: "7-Rubi"
+ *
  * @typedef {Object} NovaSolicitacao
+ * @property {number | null} estacaoId      só para filtrar os equipamentos (não vai para a API)
  * @property {number | null} equipamentoId
- * @property {number | null} avariaId
- * @property {number | null} localidadeId
  * @property {string} descricao
  * @property {ArquivoFoto | null} foto
  */

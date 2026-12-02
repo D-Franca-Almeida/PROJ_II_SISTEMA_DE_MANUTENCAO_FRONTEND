@@ -22,7 +22,6 @@ import {
 } from '../regras.js';
 import {
   EQUIPAMENTOS,
-  AVARIAS,
   LOCALIDADES,
   criarSolicitacoesIniciais,
   criarPedidosIniciais,
@@ -167,17 +166,16 @@ export function criarMockServidor({
       return gerarJwtFalso({ Matricula: u.matricula, Perfil: u.perfil });
     },
 
-    async listarEquipamentos() {
+    /** GET /estacoes — no mock, as localidades fazem o papel de estação. */
+    async listarEstacoes() {
       await esperar();
+      return LOCALIDADES.map((l) => ({ id: l.id, nome: l.nome, linha: l.sigla }));
+    },
+    /** GET /equipamentos?estacaoId= — o mock não liga equipamento a estação: devolve todos. */
+    async listarEquipamentos(estacaoId) {
+      await esperar();
+      if (!estacaoId) throw erroHttp(400, 'O parâmetro estacaoId é obrigatório.');
       return copia(EQUIPAMENTOS);
-    },
-    async listarAvarias() {
-      await esperar();
-      return copia(AVARIAS);
-    },
-    async listarLocalidades() {
-      await esperar();
-      return copia(LOCALIDADES);
     },
 
     /** Visão administrativa (web). */
@@ -216,8 +214,8 @@ export function criarMockServidor({
         id,
         numero: `SSL-2026-${String(id).padStart(5, '0')}`,
         equipamento: EQUIPAMENTOS.find((e) => e.id === dados.equipamentoId),
-        avaria: AVARIAS.find((a) => a.id === dados.avariaId),
-        localidade: LOCALIDADES.find((l) => l.id === dados.localidadeId),
+        avaria: null,
+        localidade: LOCALIDADES.find((l) => l.id === dados.estacaoId) ?? null,
         descricao: dados.descricao.trim(),
         fotoUrl: dados.foto?.uri ?? null,
         status: STATUS.SOLICITADA,

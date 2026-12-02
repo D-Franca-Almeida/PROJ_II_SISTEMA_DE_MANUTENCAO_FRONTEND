@@ -41,10 +41,10 @@ test('caminho principal do fluxograma é válido', () => {
 
 test('validação da nova solicitação', () => {
   const vazio = validarNovaSolicitacao({ descricao: '' });
-  assert.deepEqual(Object.keys(vazio).sort(), ['avariaId', 'descricao', 'equipamentoId', 'foto', 'localidadeId']);
+  assert.deepEqual(Object.keys(vazio).sort(), ['descricao', 'equipamentoId', 'estacaoId', 'foto']);
 
   const ok = validarNovaSolicitacao({
-    equipamentoId: 1, avariaId: 1, localidadeId: 1,
+    estacaoId: 1, equipamentoId: 1,
     descricao: 'Motor não liga ao acionar.', foto: { uri: 'file:///x.jpg', name: 'x.jpg', type: 'image/jpeg' },
   });
   assert.deepEqual(ok, {});
@@ -53,7 +53,7 @@ test('validação da nova solicitação', () => {
 test('mock: cria, aprova e recusa transição inválida', async () => {
   const api = criarApi({ usarMock: true, mock: criarMockServidor({ atrasoMs: 0, usuario: 'teste' }) });
   const nova = await api.criarSolicitacao({
-    equipamentoId: 1, avariaId: 2, localidadeId: 3,
+    estacaoId: 3, equipamentoId: 1,
     descricao: 'Superaquecendo após uso contínuo.', foto: { uri: 'file:///f.jpg', name: 'f.jpg', type: 'image/jpeg' },
   });
   assert.equal(nova.status, STATUS.SOLICITADA);

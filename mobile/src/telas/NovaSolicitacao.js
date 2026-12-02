@@ -17,19 +17,22 @@ import { USAR_MOCK } from '../config';
 import { cores, medidas } from '../tema';
 import CampoSelecao from '../componentes/CampoSelecao';
 import CampoFoto from '../componentes/CampoFoto';
+import { textoEquipamento } from '../formato';
 
 /** @type {import('../../../shared/src/tipos.js').NovaSolicitacao} */
 const FORM_VAZIO = {
+  estacaoId: null,
   equipamentoId: null,
-  avariaId: null,
-  localidadeId: null,
   descricao: '',
   foto: null,
 };
 
 /** CPTM-30 — Usuário Comum abre uma SSL com foto pelo celular. */
 export default function NovaSolicitacao({ navigation }) {
-  const [catalogos, setCatalogos] = useState({ equipamentos: [], avarias: [], localidades: [] });
+  const [estacoes, setEstacoes] = useState([]);
+  const [equipamentos, setEquipamentos] = useState([]);
+  const [carregandoEquip, setCarregandoEquip] = useState(false);
+  const [erroEquip, setErroEquip] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [erroCarga, setErroCarga] = useState(null);
 
@@ -42,12 +45,7 @@ export default function NovaSolicitacao({ navigation }) {
     setCarregando(true);
     setErroCarga(null);
     try {
-      const [equipamentos, avarias, localidades] = await Promise.all([
-        api.listarEquipamentos(),
-        api.listarAvarias(),
-        api.listarLocalidades(),
-      ]);
-      setCatalogos({ equipamentos, avarias, localidades });
+      setEstacoes(await api.listarEstacoes());
     } catch (e) {
       setErroCarga(mensagemDeErro(e));
     } finally {
@@ -59,8 +57,29 @@ export default function NovaSolicitacao({ navigation }) {
     carregarCatalogos();
   }, [carregarCatalogos]);
 
+  // Os equipamentos dependem da estação (GET /equipamentos?estacaoId=).
+  const carregarEquipamentos = useCallback(async (estacaoId) => {
+    setEquipamentos([]);
+    setErroEquip(null);
+    if (!estacaoId) return;
+    setCarregandoEquip(true);
+    try {
+      setEquipamentos(await api.listarEquipamentos(estacaoId));
+    } catch (e) {
+      setErroEquip(mensagemDeErro(e));
+    } finally {
+      setCarregandoEquip(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarEquipamentos(form.estacaoId);
+  }, [form.estacaoId, carregarEquipamentos]);
+
   const erros = tentouEnviar ? validarNovaSolicitacao(form) : {};
   const atualizar = (campo) => (valor) => setForm((f) => ({ ...f, [campo]: valor }));
+  const escolherEstacao = (estacaoId) =>
+    setForm((f) => (f.estacaoId === estacaoId ? f : { ...f, estacaoId, equipamentoId: null }));
 
   async function enviar() {
     setTentouEnviar(true);
@@ -88,7 +107,7 @@ export default function NovaSolicitacao({ navigation }) {
     return (
       <View style={styles.centro}>
         <ActivityIndicator size="large" color={cores.primaria} />
-        <Text style={styles.textoCentro}>Carregando equipamentos…</Text>
+        <Text style={styles.textoCentro}>Carregando estações…</Text>
       </View>
     );
   }
@@ -124,32 +143,28 @@ export default function NovaSolicitacao({ navigation }) {
         ) : null}
 
         <CampoSelecao
-          rotulo="Equipamento"
-          opcoes={catalogos.equipamentos}
-          textoOpcao={(e) => `${e.codigo} - ${e.descricao}`}
+          rotulo="Estação"
+          opcoes={estacoes}
+          textoOpcao={(e) => `${e.nome} (Linha ${e.linha})`}
+          valor={form.estacaoId}
+          aoSelecionar={escolherEstacao}
+          erro={erros.estacaoId}
+          desabilitado={enviando}
+        />
+        <CampoSelecao
+          rotulo={carregandoEquip ? 'Equipamento (carregando…)' : 'Equipamento'}
+          opcoes={equipamentos}
+          textoOpcao={textoEquipamento}
           valor={form.equipamentoId}
           aoSelecionar={atualizar('equipamentoId')}
-          erro={erros.equipamentoId}
-          desabilitado={enviando}
+          erro={erroEquip ?? erros.equipamentoId}
+          desabilitado={enviando || !form.estacaoId || carregandoEquip}
         />
-        <CampoSelecao
-          rotulo="Avaria"
-          opcoes={catalogos.avarias}
-          textoOpcao={(a) => a.descricao}
-          valor={form.avariaId}
-          aoSelecionar={atualizar('avariaId')}
-          erro={erros.avariaId}
-          desabilitado={enviando}
-        />
-        <CampoSelecao
-          rotulo="Localidade"
-          opcoes={catalogos.localidades}
-          textoOpcao={(l) => `${l.sigla} - ${l.nome}`}
-          valor={form.localidadeId}
-          aoSelecionar={atualizar('localidadeId')}
-          erro={erros.localidadeId}
-          desabilitado={enviando}
-        />
+        {erroEquip ? (
+          <Pressable onPress={() => carregarEquipamentos(form.estacaoId)} accessibilityRole="button">
+            <Text style={styles.link}>Tentar carregar os equipamentos de novo</Text>
+          </Pressable>
+        ) : null}
 
         <View style={styles.campo}>
           <Text style={styles.rotulo} nativeID="rotuloDescricao">Descrição do problema</Text>
@@ -211,6 +226,7 @@ export default function NovaSolicitacao({ navigation }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  link: { color: cores.primaria, fontSize: 16, fontWeight: '600', marginTop: -8, marginBottom: medidas.espaco },
   conteudo: { padding: medidas.espaco, paddingBottom: 40 },
   titulo: { fontSize: 26, fontWeight: '800', color: cores.texto },
   subtitulo: { fontSize: 16, color: cores.textoSecundario, marginTop: 4, marginBottom: medidas.espaco },

@@ -4,44 +4,40 @@ import {
   normalizarLista,
   normalizarListaHistorico,
   normalizarNotificacao,
+  normalizarEquipamento,
+  normalizarOrdemServico,
 } from './normalizar.js';
 
 /**
- * Rotas da API .NET. Pendências de alinhamento:
- * - status: diagramas usam PUT /solicitacoes/{id}/status; o Jira (CPTM-34)
- *   fala em PUT /aprovar e /devolver — confirmar com o Daniel.
- * - catálogos (equipamentos, avarias, localidades): rotas ainda não
- *   definidas no Jira — confirmar com o Diego.
+ * Rotas da API .NET (backend PROJ_II_SISTEMA_DE_MANUTENCAO_BACKEND, conferidas
+ * nos controllers em 02/12/2026).
  */
 export const ROTAS = Object.freeze({
   login: '/auth/login',
+  // CatalogoController: estação -> equipamentos da estação
+  estacoes: '/estacoes',
+  equipamentos: '/equipamentos',
   solicitacoes: '/solicitacoes',
   minhas: '/solicitacoes/minhas',
+  // US-07: fila do técnico (SSLs RECEBIDAS)
+  recebidas: '/solicitacoes/recebidas',
   solicitacao: (id) => `/solicitacoes/${id}`,
-  status: (id) => `/solicitacoes/${id}/status`,
+  aprovar: (id) => `/solicitacoes/${id}/aprovar`,
+  devolver: (id) => `/solicitacoes/${id}/devolver`,
   reenviar: (id) => `/solicitacoes/${id}/reenviar`,
   cancelar: (id) => `/solicitacoes/${id}/cancelar`,
-  // CPTM-87 (a fazer no backend)
   historico: (id) => `/solicitacoes/${id}/historico`,
-  // CPTM-79 (a fazer no backend)
   autorizarRetirada: (id) => `/solicitacoes/${id}/autorizar-retirada`,
-  // CPTM-70/36: existe no SolicitacoesController (hoje exige APROVADA; refinamento pede RECEBIDA)
   iniciarManutencao: (id) => `/solicitacoes/${id}/iniciar-manutencao`,
-  // CPTM-71 (em andamento): prefixo a confirmar no controller
   concluir: (id) => `/solicitacoes/${id}/concluir`,
   naoExecutar: (id) => `/solicitacoes/${id}/nao-executar`,
-  // CPTM-38 (a fazer no backend)
+  // OrdensServicoController
+  minhasManutencoes: '/ordens-servico/minhas',
   pecas: (osmId) => `/ordens-servico/${osmId}/pecas`,
-  // CPTM-74 (em andamento no backend): rota de cancelamento a confirmar
-  cancelarPedido: (osmId, pedidoId) => `/ordens-servico/${osmId}/pecas/${pedidoId}/cancelar`,
-  // CPTM-84 (a fazer no backend)
+  // PedidosPecaController (o cancelamento é pelo id do pedido, sem a OSM)
+  cancelarPedido: (pedidoId) => `/pedidos-peca/${pedidoId}/cancelar`,
   notificacoes: '/notificacoes',
   notificacaoLida: (id) => `/notificacoes/${id}/lida`,
-  // A CONFIRMAR: rotas das listas do técnico ainda não existem no backend
-  minhasManutencoes: '/ordens-servico/minhas',
-  equipamentos: '/equipamentos',
-  avarias: '/avarias',
-  localidades: '/localidades',
 });
 
 /**
@@ -51,8 +47,6 @@ export const ROTAS = Object.freeze({
 export function montarFormData(dados) {
   const form = new FormData();
   form.append('equipamentoId', String(dados.equipamentoId));
-  form.append('avariaId', String(dados.avariaId));
-  form.append('localidadeId', String(dados.localidadeId));
   form.append('descricao', dados.descricao.trim());
   if (dados.foto) form.append('foto', /** @type {any} */ (dados.foto));
   return form;
@@ -86,9 +80,15 @@ export function criarApi({ http, usarMock = false, mock } = {}) {
     login: (matricula, senha) =>
       http.post(ROTAS.login, { matricula: String(matricula).trim(), senha }).then((r) => r.data.token),
 
-    listarEquipamentos: () => http.get(ROTAS.equipamentos).then(dados),
-    listarAvarias: () => http.get(ROTAS.avarias).then(dados),
-    listarLocalidades: () => http.get(ROTAS.localidades).then(dados),
+    /** GET /estacoes -> [{ id, nome, linha }] */
+    listarEstacoes: () => http.get(ROTAS.estacoes).then(dados),
+
+    /** GET /equipamentos?estacaoId= -> [{ id, estacaoId, descricao, patrimonio }] */
+    listarEquipamentos: (estacaoId) =>
+      http
+        .get(ROTAS.equipamentos, { params: { estacaoId } })
+        .then(dados)
+        .then((lista) => (Array.isArray(lista) ? lista.map(normalizarEquipamento) : [])),
 
     listarSolicitacoes: ({ status } = {}) =>
       http.get(ROTAS.solicitacoes, { params: status ? { status } : undefined }).then(dados).then(normalizarLista),
@@ -118,12 +118,17 @@ export function criarApi({ http, usarMock = false, mock } = {}) {
     /** CPTM-63: PUT /solicitacoes/{id}/cancelar (já existe no SolicitacoesController) */
     cancelarSolicitacao: (id) => http.put(ROTAS.cancelar(id)).then(dados),
 
-    /** CPTM-37: fila para assumir = SSLs RECEBIDAS. A CONFIRMAR: rota/filtro no backend. */
-    listarFilaTecnico: () =>
-      http.get(ROTAS.solicitacoes, { params: { status: 'RECEBIDA' } }).then(dados).then(normalizarLista),
+    /** CPTM-37: fila para assumir = GET /solicitacoes/recebidas (só Técnico). */
+    listarFilaTecnico: () => http.get(ROTAS.recebidas).then(dados).then(normalizarLista),
 
-    /** CPTM-37: SSLs com OSM do técnico logado. A CONFIRMAR: rota no backend. */
-    listarMinhasManutencoes: () => http.get(ROTAS.minhasManutencoes).then(dados).then(normalizarLista),
+    /** CPTM-37: GET /ordens-servico/minhas — OSMs do técnico, convertidas para o formato de SSL. */
+    listarMinhasManutencoes: () =>
+      http
+        .get(ROTAS.minhasManutencoes)
+        .then(dados)
+        .then((lista) => (Array.isArray(lista) ? lista.map(normalizarOrdemServico) : []))
+        // abertas (EM MANUTENCAO) primeiro; a API já manda a mais recente primeiro
+        .then((lista) => lista.sort((a, b) => Number(b.status === 'EM MANUTENCAO') - Number(a.status === 'EM MANUTENCAO'))),
 
     /** CPTM-70/36: PUT /solicitacoes/{id}/iniciar-manutencao (só Técnico) -> EM MANUTENCAO + OSM */
     iniciarManutencao: (id) => http.put(ROTAS.iniciarManutencao(id)).then(dados),
@@ -148,41 +153,50 @@ export function criarApi({ http, usarMock = false, mock } = {}) {
     /** CPTM-74/76: GET /ordens-servico/{id}/pecas — pedidos da OSM com status */
     listarPedidosPeca: (osmId) => http.get(ROTAS.pecas(osmId)).then(dados),
 
-    /** CPTM-74/76: PUT /ordens-servico/{id}/pecas/{pedidoId}/cancelar — só SOLICITADO/ENCAMINHADO */
-    cancelarPedidoPeca: (osmId, pedidoId) => http.put(ROTAS.cancelarPedido(osmId, pedidoId)).then(dados),
+    /** CPTM-74/76: PUT /pedidos-peca/{pedidoId}/cancelar — só SOLICITADO/ENCAMINHADO (osmId fica pela assinatura do mock) */
+    cancelarPedidoPeca: (_osmId, pedidoId, motivo = null) =>
+      http.put(ROTAS.cancelarPedido(pedidoId), { motivo }).then(dados),
 
     /** CPTM-87/89: GET /solicitacoes/{id}/historico — ordem cronológica */
     listarHistorico: (id) => http.get(ROTAS.historico(id)).then(dados).then(normalizarListaHistorico),
 
-    /** CPTM-84/86: GET /notificacoes — do usuário logado, mais recente primeiro */
+    /** CPTM-84/86: GET /notificacoes -> { naoLidas, notificacoes } (mais recente primeiro) */
     listarNotificacoes: () =>
       http
         .get(ROTAS.notificacoes)
         .then(dados)
-        .then((lista) =>
-          (Array.isArray(lista) ? lista.map(normalizarNotificacao) : []).sort((a, b) =>
+        .then((corpo) => {
+          const lista = Array.isArray(corpo) ? corpo : corpo?.notificacoes;
+          return (Array.isArray(lista) ? lista.map(normalizarNotificacao) : []).sort((a, b) =>
             String(b.data ?? '').localeCompare(String(a.data ?? '')),
-          ),
-        ),
+          );
+        }),
 
     /** CPTM-84/86: PUT /notificacoes/{id}/lida */
     marcarNotificacaoLida: (id) => http.put(ROTAS.notificacaoLida(id)).then(dados),
 
     /**
-     * CPTM-79/80: PUT /solicitacoes/{id}/autorizar-retirada -> RETIRADA AUTORIZADA.
-     * A CONFIRMAR o DTO: { nome, tipoDocumento: 'CPF' | 'MATRICULA', documento } (CPF só dígitos).
+     * CPTM-79/80: PUT /solicitacoes/{id}/autorizar-retirada { nome, documento } -> RETIRADA AUTORIZADA.
+     * A API não recebe o tipo do documento: o CPF vai só com dígitos.
      */
     autorizarRetirada: (id, { nome, tipoDocumento, documento }) =>
       http
         .put(ROTAS.autorizarRetirada(id), {
           nome: nome.trim(),
-          tipoDocumento,
           documento: tipoDocumento === 'CPF' ? documento.replace(/\D/g, '') : documento.trim(),
         })
         .then(dados),
 
-    alterarStatus: (id, status, motivo = null) =>
-      http.put(ROTAS.status(id), { status, motivo }).then(dados),
+    /**
+     * Triagem (web). A API tem uma rota por ação: APROVADA -> PUT /aprovar,
+     * DEVOLVIDA -> PUT /devolver { motivo }, CANCELADA -> PUT /cancelar.
+     */
+    alterarStatus: (id, status, motivo = null) => {
+      if (status === 'APROVADA') return http.put(ROTAS.aprovar(id)).then(dados);
+      if (status === 'DEVOLVIDA') return http.put(ROTAS.devolver(id), { motivo }).then(dados);
+      if (status === 'CANCELADA') return http.put(ROTAS.cancelar(id)).then(dados);
+      return Promise.reject(new Error(`alterarStatus: a API não tem rota para ${status}.`));
+    },
   };
 }
 

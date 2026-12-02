@@ -10,9 +10,8 @@ export const LIMITES = Object.freeze({
  */
 export function validarNovaSolicitacao(dados) {
   const erros = {};
+  if (!dados.estacaoId) erros.estacaoId = 'Selecione a estação.';
   if (!dados.equipamentoId) erros.equipamentoId = 'Selecione o equipamento.';
-  if (!dados.avariaId) erros.avariaId = 'Selecione a avaria.';
-  if (!dados.localidadeId) erros.localidadeId = 'Selecione a localidade.';
 
   const descricao = (dados.descricao ?? '').trim();
   if (descricao.length < LIMITES.DESCRICAO_MIN) {

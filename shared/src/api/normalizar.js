@@ -1,14 +1,40 @@
 /**
  * Adapta o JSON da API .NET (camelCase) ao formato usado pelas telas.
- * É AQUI que se ajusta quando os DTOs do backend forem fechados: as telas
- * não leem o JSON cru.
+ * É AQUI que se ajusta quando os DTOs do backend mudarem: as telas não leem o JSON cru.
  *
- * Hoje a entidade Solicitacao.cs tem: id, descricao, status, motivoDevolucao,
- * matriculaSolicitante, matriculaTecnico, dataInicioManutencao. O resto
- * (equipamento, localidade, foto, DiasParaExpirar, OSM...) segue o contrato do Jira.
+ * DTOs atuais (Models/SolicitacaoDtos.cs): SolicitacaoDto e SolicitacaoDetalheDto com
+ * equipamento { id, estacaoId, descricao, patrimonio }, estacao { id, nome, linha },
+ * numeroSsm, ordemServicoId, matriculaTecnico, autorizadoNome/autorizadoDocumento e historico.
  */
 
 const ou = (...valores) => valores.find((v) => v !== undefined && v !== null) ?? null;
+
+/** Equipamento da API ({ patrimonio }) no formato das telas ({ codigo }). */
+export function normalizarEquipamento(dto) {
+  if (!dto || typeof dto !== 'object') return null;
+  return { ...dto, codigo: ou(dto.codigo, dto.patrimonio) };
+}
+
+/** EstacaoDto { id, nome, linha } -> localidade exibida como "Linha 7-Rubi - Luz". */
+function localidadeDaEstacao(estacao) {
+  if (!estacao) return null;
+  if (typeof estacao !== 'object') return estacao;
+  if (estacao.sigla) return estacao;
+  return { id: estacao.id, sigla: estacao.linha ? `Linha ${estacao.linha}` : null, nome: estacao.nome };
+}
+
+/** A API manda só nome e documento; 11 dígitos = CPF, o resto é matrícula. */
+function autorizacaoDoDto(dto) {
+  if (dto.autorizacaoRetirada) return dto.autorizacaoRetirada;
+  const nome = ou(dto.autorizadoNome, dto.nomeAutorizado);
+  if (!nome) return null;
+  const documento = ou(dto.autorizadoDocumento, dto.documentoAutorizado);
+  const tipoDocumento = ou(
+    dto.tipoDocumentoAutorizado,
+    /^\d{11}$/.test(String(documento ?? '').replace(/[.\-\s]/g, '')) ? 'CPF' : 'MATRICULA',
+  );
+  return { nome, tipoDocumento, documento };
+}
 
 /** @returns {import('../tipos.js').Solicitacao} */
 export function normalizarSolicitacao(dto) {
@@ -17,9 +43,10 @@ export function normalizarSolicitacao(dto) {
   return {
     id: dto.id,
     numero: ou(dto.numero, `SSL ${dto.id}`),
-    equipamento: ou(dto.equipamento),
+    numeroSsm: ou(dto.numeroSsm),
+    equipamento: normalizarEquipamento(dto.equipamento),
     avaria: ou(dto.avaria),
-    localidade: ou(dto.localidade, dto.estacao),
+    localidade: localidadeDaEstacao(ou(dto.localidade, dto.estacao)),
     descricao: ou(dto.descricao, ''),
     fotoUrl: ou(dto.fotoUrl, dto.urlFoto),
     status: dto.status,
@@ -37,12 +64,33 @@ export function normalizarSolicitacao(dto) {
           motivoNaoExecucao: ou(dto.ordemServico?.motivoNaoExecucao),
         }
       : null,
-    autorizacaoRetirada: ou(
-      dto.autorizacaoRetirada,
-      dto.nomeAutorizado ? { nome: dto.nomeAutorizado, tipoDocumento: ou(dto.tipoDocumentoAutorizado), documento: ou(dto.documentoAutorizado) } : null,
-    ),
-    historico: Array.isArray(dto.historico) ? dto.historico : [],
+    autorizacaoRetirada: autorizacaoDoDto(dto),
+    historico: Array.isArray(dto.historico) ? normalizarListaHistorico(dto.historico) : [],
   };
+}
+
+/**
+ * OrdemServicoDto (GET /ordens-servico/minhas) -> Solicitacao, para a lista
+ * "Minhas manutenções" usar o mesmo cartão. O id é o da SSL (abre o detalhe).
+ */
+export function normalizarOrdemServico(dto) {
+  const s = normalizarSolicitacao({
+    id: dto.solicitacaoId,
+    numeroSsm: dto.numeroSsm,
+    status: dto.statusSolicitacao,
+    descricao: dto.descricao,
+    equipamento: dto.equipamento,
+    estacao: dto.estacao,
+  });
+  s.ordemServico = {
+    id: dto.id,
+    matriculaTecnico: dto.matriculaTecnico,
+    dataInicio: ou(dto.dataAbertura),
+    dataFim: ou(dto.dataConclusao),
+    laudo: ou(dto.laudo),
+    motivoNaoExecucao: ou(dto.motivoNaoExecucao),
+  };
+  return s;
 }
 
 /** @param {any} dados */
@@ -54,7 +102,7 @@ export const normalizarLista = (dados) => (Array.isArray(dados) ? dados.map(norm
  */
 export function normalizarHistorico(dto) {
   return {
-    status: dto.status ?? dto.statusNovo ?? '',
+    status: dto.statusNovo ?? dto.status ?? '',
     data: ou(dto.data, dto.dataHora, dto.dataAlteracao),
     usuario: ou(dto.usuario, dto.matricula, dto.matriculaUsuario, dto.quem),
     observacao: ou(dto.observacao, dto.motivo, dto.comentario),

@@ -62,6 +62,7 @@ export default function InfoSolicitacao({ solicitacao: s }) {
 
       <View style={styles.cartao}>
         <Linha rotulo="Equipamento" valor={textoEquipamento(s.equipamento)} />
+        {s.numeroSsm ? <Linha rotulo="SSM" valor={s.numeroSsm} /> : null}
         {s.avaria ? <Linha rotulo="Avaria" valor={s.avaria.descricao} /> : null}
         <Linha rotulo="Estação / local" valor={textoLocalidade(s.localidade)} />
         <Linha rotulo="Descrição" valor={s.descricao || '—'} />
