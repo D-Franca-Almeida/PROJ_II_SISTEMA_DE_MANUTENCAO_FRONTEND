@@ -42,3 +42,9 @@ yarn-error.*
 
 # env local (use .env.example como modelo)
 .env
+
+# credenciais de assinatura Android (EAS local credentials) e builds
+credentials.json
+*.apk
+*.aab
+

@@ -10,6 +10,11 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "br.com.cptm.ssl",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -30,6 +35,12 @@
         }
       ],
       "expo-secure-store"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "3a1fe42a-ce60-4803-96b1-f24b8f32a070"
+      }
+    },
+    "owner": "dani_dfa"
   }
 }
