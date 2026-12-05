@@ -10,6 +10,7 @@ import {
   cancelarSolicitacao,
   devolverSolicitacao,
   listarSolicitacoes,
+  receberSolicitacao,
 } from "./api";
 import type { Solicitacao, StatusSolicitacao } from "./types";
 
@@ -93,5 +94,11 @@ export const useDevolver = () =>
 export const useCancelar = () =>
   useMutacaoSolicitacao(
     (id: string) => cancelarSolicitacao(id),
+    (id) => id,
+  );
+
+export const useReceber = () =>
+  useMutacaoSolicitacao(
+    (id: string) => receberSolicitacao(id),
     (id) => id,
   );

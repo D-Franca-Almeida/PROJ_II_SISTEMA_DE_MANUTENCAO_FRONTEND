@@ -21,6 +21,7 @@ import {
   useAprovar,
   useCancelar,
   useDevolver,
+  useReceber,
 } from "@/lib/solicitacoes/queries";
 import {
   MOTIVO_MAX,
@@ -304,11 +305,13 @@ function Acoes({
 }) {
   const { id, status } = solicitacao;
   const podeTriar = STATUSES_EM_TRIAGEM.includes(status);
+  const podeReceber = status === "APROVADA";
   const podeCancelar = STATUSES_CANCELAVEIS.includes(status);
 
   const aprovar = useAprovar();
   const devolver = useDevolver();
   const cancelar = useCancelar();
+  const receber = useReceber();
 
   const [modal, setModal] = useState<"devolver" | "cancelar" | null>(null);
   const [motivo, setMotivo] = useState("");
@@ -319,9 +322,13 @@ function Acoes({
   const ajudaId = useId();
   const erroId = useId();
 
-  if (!podeTriar && !podeCancelar) return null;
+  if (!podeTriar && !podeReceber && !podeCancelar) return null;
 
-  const ocupado = aprovar.isPending || devolver.isPending || cancelar.isPending;
+  const ocupado =
+    aprovar.isPending ||
+    devolver.isPending ||
+    cancelar.isPending ||
+    receber.isPending;
   const erroDevolver = erroMotivo ?? devolver.error?.message ?? null;
 
   const fecharModal = () => {
@@ -353,6 +360,7 @@ function Acoes({
   return (
     <div className="grid shrink-0 gap-3 border-t border-line px-6 py-4">
       {aprovar.error && <MensagemErro>{aprovar.error.message}</MensagemErro>}
+      {receber.error && <MensagemErro>{receber.error.message}</MensagemErro>}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         {podeCancelar && (
@@ -363,6 +371,23 @@ function Acoes({
             onClick={() => setModal("cancelar")}
           >
             Cancelar solicitação
+          </button>
+        )}
+        {podeReceber && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={ocupado}
+            onClick={() =>
+              receber.mutate(id, {
+                onSuccess: () =>
+                  onFeito(
+                    "Equipamento recebido na oficina e liberado para o técnico.",
+                  ),
+              })
+            }
+          >
+            {receber.isPending ? "Recebendo…" : "Receber na oficina"}
           </button>
         )}
         {podeTriar && (

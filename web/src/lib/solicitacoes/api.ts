@@ -170,3 +170,13 @@ export async function cancelarSolicitacao(id: string): Promise<Solicitacao> {
   await pedir(caminhoDe(id, "/cancelar"), { method: "PUT" });
   return buscarSolicitacao(id);
 }
+
+export async function receberSolicitacao(id: string): Promise<Solicitacao> {
+  if (!USANDO_API_REAL) {
+    return pedir(`/api/solicitacoes/${encodeURIComponent(id)}/receber`, {
+      method: "PUT",
+    });
+  }
+  await pedir(caminhoDe(id, "/receber"), { method: "PUT" });
+  return buscarSolicitacao(id);
+}
