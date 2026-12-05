@@ -41,3 +41,36 @@ export async function listarPedidosPecas(
     solicitadoEm: p.dataPedido,
   }));
 }
+
+const idNumerico = (id: string) => encodeURIComponent(id.replace(/^PP-/i, ""));
+
+export async function encaminharPedidoPeca(
+  id: string,
+  observacaoAlmoxarifado: string,
+): Promise<void> {
+  if (!USANDO_API_REAL) {
+    await pedir(`/api/pecas/${idNumerico(id)}/encaminhar`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ observacaoAlmoxarifado }),
+    });
+    return;
+  }
+  await pedir(`/api/pedidos-peca/${idNumerico(id)}/encaminhar`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ observacaoAlmoxarifado }),
+  });
+}
+
+export async function receberPedidoPeca(id: string): Promise<void> {
+  if (!USANDO_API_REAL) {
+    await pedir(`/api/pecas/${idNumerico(id)}/receber`, {
+      method: "PUT",
+    });
+    return;
+  }
+  await pedir(`/api/pedidos-peca/${idNumerico(id)}/receber`, {
+    method: "PUT",
+  });
+}

@@ -3,11 +3,18 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { type FormEvent, useId, useRef, useState } from "react";
+import { Modal } from "@/components/modal";
 import { StatusPedidoBadge } from "@/components/status-badge";
 import { formatarData } from "@/lib/format";
-import { listaPedidos } from "@/lib/pecas/queries";
+import {
+  listaPedidos,
+  useEncaminharPedido,
+  useReceberPedido,
+} from "@/lib/pecas/queries";
 import {
   isStatusPedido,
+  type PedidoPeca,
   STATUS_PEDIDO_LABEL,
   STATUSES_PEDIDO,
   type StatusPedido,
@@ -24,8 +31,9 @@ const COLUNAS = [
   { rotulo: "Ordem de serviço" },
   { rotulo: "Técnico" },
   { rotulo: "Solicitado em" },
+  { rotulo: "Ações" },
 ];
-const LARGURAS_ESQUELETO = [104, 84, 280, 24, 200, 160, 72];
+const LARGURAS_ESQUELETO = [104, 84, 280, 24, 200, 160, 72, 130];
 const LINHAS_ESQUELETO = ["a", "b", "c", "d", "e", "f"];
 
 export function PedidosPecas() {
@@ -38,6 +46,51 @@ export function PedidosPecas() {
   // An error only replaces the list when there is nothing to show; a failed
   // background refresh keeps the last good data on screen.
   const falhou = consulta.isError && !pronto;
+
+  const encaminhar = useEncaminharPedido();
+  const receber = useReceberPedido();
+  const [pedidoAlvo, setPedidoAlvo] = useState<PedidoPeca | null>(null);
+  const [observacao, setObservacao] = useState("");
+  const [erroObs, setErroObs] = useState<string | null>(null);
+  const [avisoAcao, setAvisoAcao] = useState<string | null>(null);
+  const campoObs = useRef<HTMLTextAreaElement>(null);
+  const obsId = useId();
+
+  const ocupado = encaminhar.isPending || receber.isPending;
+
+  const abrirEncaminhar = (pedido: PedidoPeca) => {
+    setPedidoAlvo(pedido);
+    setObservacao("");
+    setErroObs(null);
+    encaminhar.reset();
+  };
+
+  const fecharModal = () => {
+    setPedidoAlvo(null);
+    setErroObs(null);
+    encaminhar.reset();
+  };
+
+  const enviarEncaminhamento = (evento: FormEvent) => {
+    evento.preventDefault();
+    if (!pedidoAlvo) return;
+    const texto = observacao.trim();
+    if (!texto) {
+      setErroObs("Informe a observação ou número da RM no almoxarifado.");
+      campoObs.current?.focus();
+      return;
+    }
+    encaminhar.mutate(
+      { id: pedidoAlvo.id, observacao: texto },
+      {
+        onSuccess: () => {
+          const id = pedidoAlvo.id;
+          setPedidoAlvo(null);
+          setAvisoAcao(`Pedido ${id} encaminhado ao almoxarifado.`);
+        },
+      },
+    );
+  };
 
   return (
     <>
@@ -162,6 +215,41 @@ export function PedidosPecas() {
                     </td>
                     <td>{p.solicitante.nome}</td>
                     <td className="tnum">{formatarData(p.solicitadoEm)}</td>
+                    <td className="whitespace-nowrap">
+                      {p.status === "SOLICITADO" && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={ocupado}
+                          onClick={() => abrirEncaminhar(p)}
+                        >
+                          Encaminhar
+                        </button>
+                      )}
+                      {p.status === "ENCAMINHADO" && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={ocupado}
+                          onClick={() =>
+                            receber.mutate(p.id, {
+                              onSuccess: () =>
+                                setAvisoAcao(
+                                  `Chegada da peça do pedido ${p.id} confirmada.`,
+                                ),
+                            })
+                          }
+                        >
+                          {receber.isPending
+                            ? "Confirmando…"
+                            : "Confirmar recebimento"}
+                        </button>
+                      )}
+                      {(p.status === "RECEBIDO" ||
+                        p.status === "CANCELADO") && (
+                        <span className="text-ink-muted">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -169,6 +257,77 @@ export function PedidosPecas() {
           </table>
         )}
       </div>
+
+      {(avisoAcao || receber.error) && (
+        <p
+          role={receber.error ? "alert" : "status"}
+          className={`mt-3 text-sm font-medium ${receber.error ? "text-danger" : "text-ink-muted"}`}
+        >
+          {receber.error ? receber.error.message : avisoAcao}
+        </p>
+      )}
+
+      <Modal
+        open={pedidoAlvo !== null}
+        onClose={fecharModal}
+        titulo={
+          pedidoAlvo
+            ? `Encaminhar ${pedidoAlvo.id} ao almoxarifado`
+            : "Encaminhar pedido"
+        }
+        bloqueado={encaminhar.isPending}
+      >
+        <form
+          onSubmit={enviarEncaminhamento}
+          noValidate
+          className="mt-4 grid gap-3"
+        >
+          <p className="text-sm text-ink-muted">
+            {pedidoAlvo?.item} ({pedidoAlvo?.quantidade} un.) ·{" "}
+            {pedidoAlvo?.ordemServicoId}
+          </p>
+          <label htmlFor={obsId} className="text-sm font-semibold">
+            Observação / RM do almoxarifado
+          </label>
+          <textarea
+            ref={campoObs}
+            id={obsId}
+            rows={3}
+            maxLength={500}
+            value={observacao}
+            onChange={(e) => {
+              setObservacao(e.target.value);
+              setErroObs(null);
+            }}
+            placeholder="Ex.: RM-2026-0042 · Encaminhado ao almoxarifado central"
+            className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+          />
+          {(erroObs || encaminhar.error) && (
+            <p role="alert" className="text-sm text-danger">
+              {erroObs ?? encaminhar.error?.message}
+            </p>
+          )}
+          <div className="mt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={encaminhar.isPending}
+              onClick={fecharModal}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={encaminhar.isPending}
+            >
+              {encaminhar.isPending
+                ? "Encaminhando…"
+                : "Encaminhar ao almoxarifado"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </>
   );
 }

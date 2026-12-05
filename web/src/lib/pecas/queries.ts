@@ -1,5 +1,13 @@
-import { queryOptions } from "@tanstack/react-query";
-import { listarPedidosPecas } from "./api";
+import {
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  encaminharPedidoPeca,
+  listarPedidosPecas,
+  receberPedidoPeca,
+} from "./api";
 import type { StatusPedido } from "./types";
 
 /** Query keys and options for the parts requests (pedidos de peças). */
@@ -16,3 +24,22 @@ export const listaPedidos = (status: StatusPedido | null) =>
     queryKey: pedidoKeys.lista(status),
     queryFn: ({ signal }) => listarPedidosPecas(status, signal),
   });
+
+export function useEncaminharPedido() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, observacao }: { id: string; observacao: string }) =>
+      encaminharPedidoPeca(id, observacao),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: pedidoKeys.listas() }),
+  });
+}
+
+export function useReceberPedido() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => receberPedidoPeca(id),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: pedidoKeys.listas() }),
+  });
+}
