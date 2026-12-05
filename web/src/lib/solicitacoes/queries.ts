@@ -9,8 +9,10 @@ import {
   buscarSolicitacao,
   cancelarSolicitacao,
   devolverSolicitacao,
+  liberarRetiradaSolicitacao,
   listarSolicitacoes,
   receberSolicitacao,
+  registrarRetiradaSolicitacao,
 } from "./api";
 import type { Solicitacao, StatusSolicitacao } from "./types";
 
@@ -101,4 +103,17 @@ export const useReceber = () =>
   useMutacaoSolicitacao(
     (id: string) => receberSolicitacao(id),
     (id) => id,
+  );
+
+export const useLiberarRetirada = () =>
+  useMutacaoSolicitacao(
+    (id: string) => liberarRetiradaSolicitacao(id),
+    (id) => id,
+  );
+
+export const useRegistrarRetirada = () =>
+  useMutacaoSolicitacao(
+    ({ id, identificacaoRecebedor }: { id: string; identificacaoRecebedor: string }) =>
+      registrarRetiradaSolicitacao(id, identificacaoRecebedor),
+    ({ id }) => id,
   );

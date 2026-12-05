@@ -72,6 +72,8 @@ export type Solicitacao = {
   /** Human-readable number, also the identifier. Ex.: "SSL-2026-00001". */
   id: string;
   status: StatusSolicitacao;
+  /** Raw backend status (e.g. CONCLUIDA, AGUARDANDO_RETIRADA, RETIRADA_AUTORIZADA). */
+  statusReal?: string;
   equipamento: { codigo: string; descricao: string };
   avaria: string;
   /** Station, workshop or lab where the equipment is. */

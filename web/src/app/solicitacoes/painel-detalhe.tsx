@@ -21,7 +21,9 @@ import {
   useAprovar,
   useCancelar,
   useDevolver,
+  useLiberarRetirada,
   useReceber,
+  useRegistrarRetirada,
 } from "@/lib/solicitacoes/queries";
 import {
   MOTIVO_MAX,
@@ -304,38 +306,84 @@ function Acoes({
   onFeito: (mensagem: string) => void;
 }) {
   const { id, status } = solicitacao;
+  const statusReal = solicitacao.statusReal ?? status;
   const podeTriar = STATUSES_EM_TRIAGEM.includes(status);
   const podeReceber = status === "APROVADA";
+  const podeLiberarRetirada =
+    statusReal === "CONCLUIDA" || statusReal === "NAO_EXECUTADA";
+  const podeRegistrarRetirada =
+    statusReal === "AGUARDANDO_RETIRADA" ||
+    statusReal === "RETIRADA_AUTORIZADA";
   const podeCancelar = STATUSES_CANCELAVEIS.includes(status);
 
   const aprovar = useAprovar();
   const devolver = useDevolver();
   const cancelar = useCancelar();
   const receber = useReceber();
+  const liberarRetirada = useLiberarRetirada();
+  const registrarRetirada = useRegistrarRetirada();
 
-  const [modal, setModal] = useState<"devolver" | "cancelar" | null>(null);
+  const [modal, setModal] = useState<
+    "devolver" | "cancelar" | "retirar" | null
+  >(null);
   const [motivo, setMotivo] = useState("");
+  const [identificacao, setIdentificacao] = useState("");
   /** Caught here before asking the server; the server's own refusal is `devolver.error`. */
   const [erroMotivo, setErroMotivo] = useState<string | null>(null);
+  const [erroRetirada, setErroRetirada] = useState<string | null>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
+  const campoRecebedor = useRef<HTMLInputElement>(null);
   const motivoId = useId();
+  const recebedorId = useId();
   const ajudaId = useId();
   const erroId = useId();
 
-  if (!podeTriar && !podeReceber && !podeCancelar) return null;
+  if (
+    !podeTriar &&
+    !podeReceber &&
+    !podeLiberarRetirada &&
+    !podeRegistrarRetirada &&
+    !podeCancelar
+  ) {
+    return null;
+  }
 
   const ocupado =
     aprovar.isPending ||
     devolver.isPending ||
     cancelar.isPending ||
-    receber.isPending;
+    receber.isPending ||
+    liberarRetirada.isPending ||
+    registrarRetirada.isPending;
   const erroDevolver = erroMotivo ?? devolver.error?.message ?? null;
 
   const fecharModal = () => {
     setModal(null);
     setErroMotivo(null);
+    setErroRetirada(null);
     devolver.reset();
     cancelar.reset();
+    registrarRetirada.reset();
+  };
+
+  const enviarRetirada = (evento: FormEvent) => {
+    evento.preventDefault();
+    const texto = identificacao.trim();
+    if (!texto) {
+      setErroRetirada("Informe a matrícula ou CPF de quem está retirando.");
+      campoRecebedor.current?.focus();
+      return;
+    }
+    registrarRetirada.mutate(
+      { id, identificacaoRecebedor: texto },
+      {
+        onSuccess: () => {
+          setModal(null);
+          setIdentificacao("");
+          onFeito("Retirada registrada com sucesso. Ciclo encerrado.");
+        },
+      },
+    );
   };
 
   const enviarDevolucao = (evento: FormEvent) => {
@@ -361,6 +409,9 @@ function Acoes({
     <div className="grid shrink-0 gap-3 border-t border-line px-6 py-4">
       {aprovar.error && <MensagemErro>{aprovar.error.message}</MensagemErro>}
       {receber.error && <MensagemErro>{receber.error.message}</MensagemErro>}
+      {liberarRetirada.error && (
+        <MensagemErro>{liberarRetirada.error.message}</MensagemErro>
+      )}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         {podeCancelar && (
@@ -388,6 +439,40 @@ function Acoes({
             }
           >
             {receber.isPending ? "Recebendo…" : "Receber na oficina"}
+          </button>
+        )}
+        {podeLiberarRetirada && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={ocupado}
+            onClick={() =>
+              liberarRetirada.mutate(id, {
+                onSuccess: () =>
+                  onFeito(
+                    "Equipamento liberado para retirada. O solicitante já pode retirar ou autorizar terceiro.",
+                  ),
+              })
+            }
+          >
+            {liberarRetirada.isPending
+              ? "Liberando…"
+              : "Liberar para retirada"}
+          </button>
+        )}
+        {podeRegistrarRetirada && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={ocupado}
+            onClick={() => {
+              setIdentificacao("");
+              setErroRetirada(null);
+              registrarRetirada.reset();
+              setModal("retirar");
+            }}
+          >
+            Registrar retirada
           </button>
         )}
         {podeTriar && (
@@ -516,6 +601,60 @@ function Acoes({
             {cancelar.isPending ? "Cancelando…" : "Cancelar solicitação"}
           </button>
         </div>
+      </Modal>
+
+      <Modal
+        open={modal === "retirar"}
+        onClose={fecharModal}
+        titulo={`Registrar retirada da ${id}`}
+        bloqueado={ocupado}
+      >
+        <form onSubmit={enviarRetirada} noValidate className="mt-4 grid gap-3">
+          <p className="text-sm text-ink-muted">
+            Informe a matrícula do solicitante ou o CPF/matrícula do terceiro
+            autorizado que está retirando o equipamento.
+          </p>
+          <label htmlFor={recebedorId} className="text-sm font-semibold">
+            Matrícula ou CPF do recebedor
+          </label>
+          <input
+            ref={campoRecebedor}
+            id={recebedorId}
+            type="text"
+            maxLength={100}
+            value={identificacao}
+            onChange={(e) => {
+              setIdentificacao(e.target.value);
+              setErroRetirada(null);
+            }}
+            placeholder="Ex.: comum123 ou 12345678909"
+            className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+          />
+          {(erroRetirada || registrarRetirada.error) && (
+            <MensagemErro>
+              {erroRetirada ?? registrarRetirada.error?.message}
+            </MensagemErro>
+          )}
+          <div className="mt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={ocupado}
+              onClick={fecharModal}
+            >
+              Voltar
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={ocupado}
+            >
+              {registrarRetirada.isPending
+                ? "Registrando…"
+                : "Confirmar retirada"}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

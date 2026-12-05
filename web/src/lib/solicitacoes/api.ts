@@ -75,9 +75,11 @@ function adaptarSolicitacao(raw: BackendSolicitacao): Solicitacao {
     motivo: h.observacao,
   }));
 
+  const statusReal = raw.status.trim().toUpperCase().replace(/\s+/g, "_");
   return {
     id: String(raw.id),
     status: normalizarStatus(raw.status),
+    statusReal,
     equipamento: {
       codigo: raw.equipamento?.patrimonio ?? `EQ-${raw.id}`,
       descricao: raw.equipamento?.descricao ?? "Equipamento CPTM",
@@ -178,5 +180,37 @@ export async function receberSolicitacao(id: string): Promise<Solicitacao> {
     });
   }
   await pedir(caminhoDe(id, "/receber"), { method: "PUT" });
+  return buscarSolicitacao(id);
+}
+
+export async function liberarRetiradaSolicitacao(
+  id: string,
+): Promise<Solicitacao> {
+  if (!USANDO_API_REAL) {
+    return pedir(
+      `/api/solicitacoes/${encodeURIComponent(id)}/aguardar-retirada`,
+      { method: "PUT" },
+    );
+  }
+  await pedir(caminhoDe(id, "/aguardar-retirada"), { method: "PUT" });
+  return buscarSolicitacao(id);
+}
+
+export async function registrarRetiradaSolicitacao(
+  id: string,
+  identificacaoRecebedor: string,
+): Promise<Solicitacao> {
+  const opcoes = {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identificacaoRecebedor }),
+  };
+  if (!USANDO_API_REAL) {
+    return pedir(
+      `/api/solicitacoes/${encodeURIComponent(id)}/retirar`,
+      opcoes,
+    );
+  }
+  await pedir(caminhoDe(id, "/retirar"), opcoes);
   return buscarSolicitacao(id);
 }
